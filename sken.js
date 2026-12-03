@@ -188,12 +188,42 @@
 		if (!cisla(r.kod) || cisla(r.kod).length < 8) { return sken({ zla: 1, t: 'Kód „' + r.kod + '“ nepoznám.' }); }
 		panel('<h2 id="d-title">Neznámy kód</h2><p class="bcs-msg zla">Kód ' + esc(r.kod) + ' nie je priradený žiadnemu produktu.</p><p>Nájdi produkt podľa názvu a kód sa k nemu uloží. Nabudúce ho sken spozná sám.</p><div class="bcs-form"><label>Názov alebo kód produktu<input id="bcs-hq" autocomplete="off" placeholder="napr. med tymian"></label></div><div class="list" id="bcs-hv"></div><button type="button" class="bcs-btn sv" data-bsken="1">Skenovať znova</button>');
 	}
+	var ZL = {};
+	function zlBlok(p) {
+		return '<div class="bcs-zl"><h3>Zloženie</h3><div id="bcs-zlimg" data-k="' + esc(p.k) + '"><p class="meta">Načítavam fotku zloženia…</p></div>' +
+			'<div class="bcs-dvoj"><div class="bcs-btn sv bcs-fwrap">Odfotiť zloženie<input type="file" class="bcs-zfile" accept="image/*" capture="environment" aria-label="Odfotiť zloženie"></div><div class="bcs-btn sv bcs-fwrap">Zloženie z galérie<input type="file" class="bcs-zfile" accept="image/*" aria-label="Zloženie z galérie"></div></div>' +
+			'<p id="bcs-zlmsg" class="bcs-msg" hidden></p></div>';
+	}
+	function zlUkaz(k) {
+		var el = $('bcs-zlimg'); if (!el || el.dataset.k !== k) { return; }
+		var o = ZL[k];
+		if (o === undefined) { return; }
+		el.innerHTML = o && o.img ? '<a href="' + o.img + '" target="_blank" rel="noopener"><img class="bcs-zlfoto" alt="Zloženie" src="' + o.img + '"></a><p class="meta">Odfotené ' + esc(cas(o.t)) + '. Novou fotkou ju nahradíš.</p>' : '<p class="meta">Fotka zloženia zatiaľ nie je.</p>';
+	}
+	function zlNacitaj(k) {
+		if (ZL[k] !== undefined) { return zlUkaz(k); }
+		window.SKLAD.zlozenie.nacitaj(k).then(function (o) { ZL[k] = o; zlUkaz(k); }, function () { var el = $('bcs-zlimg'); if (el && el.dataset.k === k) { el.innerHTML = '<p class="bcs-msg zla">Fotku zloženia sa nepodarilo načítať. Skontroluj internet.</p>'; } });
+	}
+	function zlUloz(file) {
+		var el = $('bcs-zlimg'), msg = $('bcs-zlmsg'); if (!el) { return; }
+		var k = el.dataset.k; msg.hidden = false; msg.className = 'bcs-msg ok'; msg.textContent = 'Ukladám fotku zloženia…';
+		var bmpP = window.createImageBitmap ? createImageBitmap(file, { imageOrientation: 'from-image' }) : Promise.reject();
+		bmpP.catch(function () {
+			return new Promise(function (ok, zle) { var u = URL.createObjectURL(file), im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { zle(new Error('Fotku sa nepodarilo otvoriť.')); }; im.src = u; });
+		}).then(function (bmp) {
+			var img = naPlatno(bmp, 1600, false).toDataURL('image/jpeg', 0.78);
+			return window.SKLAD.zlozenie.uloz(k, img);
+		}).then(function (o) {
+			ZL[k] = o; zlUkaz(k); msg.className = 'bcs-msg ok'; msg.textContent = 'Fotka zloženia je uložená.';
+		}, function (er) { msg.className = 'bcs-msg zla'; msg.textContent = (er && er.message) || 'Fotku zloženia sa nepodarilo uložiť.'; });
+	}
 	function extra(p) {
 		if (!p) { return ''; }
 		var h = '';
-		if (!p.done) { return '<p class="bcs-msg ok">Príjem a výdaj pôjdu zapisovať až po spočítaní produktu v inventúre.</p><button type="button" class="bcs-btn sv" data-bsken="1">Skenovať ďalší</button>'; }
+		if (!p.done) { return '<p class="bcs-msg ok">Príjem a výdaj pôjdu zapisovať až po spočítaní produktu v inventúre.</p>' + zlBlok(p) + '<button type="button" class="bcs-btn sv" data-bsken="1">Skenovať ďalší</button>'; }
 		if (!db) { h += '<p class="bcs-msg zla">Zápis pohybov tu teraz nie je dostupný.</p>'; }
 		else { h += '<div class="bcs-dvoj"><button type="button" class="bcs-btn" data-btyp="prijem">+ Príjem</button><button type="button" class="bcs-btn cerv" data-btyp="vydaj">− Výdaj</button></div>'; }
+		h += zlBlok(p);
 		h += '<button type="button" class="bcs-btn sv" data-bsken="1">Skenovať ďalší</button>';
 		var mv = R.filter(function (r) { return r.k === p.k; });
 		if (mv.length) {
@@ -237,7 +267,7 @@
 
 	/* ---------- napojenie na hlavnú aplikáciu ---------- */
 	window.BCS = {
-		detail: function (p) { stopSken(); S.k = p.k; S.view = 'detail'; var c = $('detail').querySelector('.calc'), h = '<div id="bcs-extra">' + extra(p) + '</div>'; if (c) { c.insertAdjacentHTML('afterend', h); } else { $('detail').insertAdjacentHTML('beforeend', h); } },
+		detail: function (p) { stopSken(); S.k = p.k; S.view = 'detail'; var c = $('detail').querySelector('.calc'), h = '<div id="bcs-extra">' + extra(p) + '</div>'; if (c) { c.insertAdjacentHTML('afterend', h); } else { $('detail').insertAdjacentHTML('beforeend', h); } zlNacitaj(p.k); },
 		days: function () {
 			var el = $('bcs-days'); if (!el) { return; }
 			var zive = R.filter(function (r) { return !r.storno; });
@@ -265,6 +295,7 @@
 		}
 	}, true);
 	document.addEventListener('change', function (e) {
+		if (e.target.classList && e.target.classList.contains('bcs-zfile') && e.target.files && e.target.files[0]) { var zf = e.target.files[0]; e.target.value = ''; return zlUloz(zf); }
 		if (!e.target.classList || !e.target.classList.contains('bcs-file') || !e.target.files || !e.target.files[0]) { return; }
 		var f = e.target.files[0]; $('bcs-cita').hidden = false;
 		stopSken(); dekoduj(f).then(function (kod) {

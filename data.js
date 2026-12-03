@@ -99,8 +99,15 @@
 	}
 	var dbObj = { collection: function (m) { return kolekcia(m).api; }, doc: function (p) { var a = p.split('/'); return kolekcia(a[0]).api.doc(a[1]); } };
 
+	/* ---------- fotka zloženia produktu (na požiadanie, nepolluje sa) ---------- */
+	var zlozenie = {
+		nacitaj: function (k) { return kluc().then(function () { return rest('zlozenie/' + k); }).then(function (j) { return j && j.c ? desifrujObj(j.c) : null; }); },
+		uloz: function (k, img) { var o = { k: k, img: img, t: new Date().toISOString() }; return sifrujObj(o).then(function (c) { return rest('zlozenie/' + k, { method: 'PUT', body: { c: c, t: o.t } }); }).then(function () { return o; }); }
+	};
+
 	window.SKLAD = {
 		loadData: loadData,
+		zlozenie: zlozenie,
 		db: function () { return kluc().then(function () { return dbObj; }); },
 		ulozKluc: function (h) { try { localStorage.setItem(LS, h); } catch (e) {} keyP = null; },
 		zmazKluc: function () { try { localStorage.removeItem(LS); } catch (e) {} keyP = null; }
