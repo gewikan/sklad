@@ -5,6 +5,45 @@
 	var SOL = 'bestcreta-sklad-v1', LS = 'sklad_kluc';
 	var keyP = null;
 
+	/* ---------- prihlásenie cez Google (Firebase Auth), databáza je zamknutá len pre majiteľa ---------- */
+	var FB_CFG = { apiKey: 'AIzaSyBH1trWwxLLDJS_VnQ2rjXtJoswjhxBcVs', authDomain: 'nakupy-1c12d.firebaseapp.com', databaseURL: 'https://nakupy-1c12d-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'nakupy-1c12d', appId: '1:57514575977:web:7c269d9b88d29502c6faf8' };
+	var MAJITEL = 'wikanoracing@gmail.com';
+	var auth = null, authReady = null;
+	function getAuth() {
+		if (auth) { return auth; }
+		if (!window.firebase || !firebase.auth) { throw chyba('auth', 'Prihlásenie sa nepodarilo načítať. Skontroluj internet a obnov stránku.'); }
+		if (!firebase.apps.length) { firebase.initializeApp(FB_CFG); }
+		auth = firebase.auth();
+		return auth;
+	}
+	function cakajNaPrihlasenie() {
+		if (!authReady) {
+			authReady = new Promise(function (res) {
+				var a = getAuth();
+				a.getRedirectResult().catch(function () {});
+				var off = a.onAuthStateChanged(function () { off(); res(); });
+			});
+		}
+		return authReady.then(function () { return pouzivatel(); });
+	}
+	function pouzivatel() { try { return getAuth().currentUser; } catch (e) { return null; } }
+	function maPristup(u) { return !!(u && u.email && u.email.toLowerCase() === MAJITEL); }
+	function prihlas() {
+		var a = getAuth(), prov = new firebase.auth.GoogleAuthProvider();
+		prov.setCustomParameters({ prompt: 'select_account' });
+		return a.signInWithPopup(prov).catch(function (e) {
+			if (e && /popup-blocked|popup-closed-by-user|cancelled-popup-request|operation-not-supported/.test(e.code || '')) { return a.signInWithRedirect(prov); }
+			throw e;
+		});
+	}
+	function odhlas() { return getAuth().signOut(); }
+	function token() {
+		var u = pouzivatel();
+		if (!u) { return Promise.reject(chyba('auth', 'Nie si prihlásený.')); }
+		return u.getIdToken();
+	}
+	function authQ() { var u = pouzivatel(); if (!u) { return Promise.resolve(''); } return u.getIdToken().then(function (t) { return '?auth=' + encodeURIComponent(t); }, function () { return ''; }); }
+
 	function b64(buf) { var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i += 0x8000) { s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); } return btoa(s); }
 	function unb64(s) { var r = atob(s), b = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) { b[i] = r.charCodeAt(i); } return b; }
 	function chyba(code, msg) { var e = new Error(msg); e.code = code; return e; }
@@ -56,10 +95,13 @@
 	/* ---------- databáza pohybov (rovnaké rozhranie, aké používa sken.js) ---------- */
 	function rest(path, opt) {
 		opt = opt || {};
-		return fetch(FB + '/' + path + '.json', { method: opt.method || 'GET', cache: 'no-store', headers: opt.body ? { 'Content-Type': 'application/json' } : undefined, body: opt.body ? JSON.stringify(opt.body) : undefined }).then(function (r) {
+		return authQ().then(function (q) {
+			return fetch(FB + '/' + path + '.json' + q, { method: opt.method || 'GET', cache: 'no-store', headers: opt.body ? { 'Content-Type': 'application/json' } : undefined, body: opt.body ? JSON.stringify(opt.body) : undefined });
+		}).then(function (r) {
+			if (r.status === 401 || r.status === 403) { throw chyba('auth', 'Databáza odmietla prístup. Prihlás sa účtom majiteľa.'); }
 			if (!r.ok) { throw chyba('unavailable', 'Databáza neodpovedá (' + r.status + ').'); }
 			return r.json();
-		}, function () { throw chyba('unavailable', 'Bez spojenia.'); });
+		}, function (e) { if (e && e.code) { throw e; } throw chyba('unavailable', 'Bez spojenia.'); });
 	}
 	var kol = {};
 	function kolekcia(meno) {
@@ -106,6 +148,12 @@
 	};
 
 	window.SKLAD = {
+		cakajNaPrihlasenie: cakajNaPrihlasenie,
+		pouzivatel: pouzivatel,
+		maPristup: maPristup,
+		prihlas: prihlas,
+		odhlas: odhlas,
+		token: token,
 		loadData: loadData,
 		zlozenie: zlozenie,
 		db: function () { return kluc().then(function () { return dbObj; }); },

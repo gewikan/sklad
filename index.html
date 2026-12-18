@@ -133,7 +133,11 @@ p{max-width:70ch}
 <div class="brana" id="brana" hidden>
   <h1>Sklad BestCreta</h1>
   <p id="brana-msg"></p>
-  <form id="brana-f" class="bcs-form"><label>Kľúč<input id="brana-k" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label><button class="bcs-btn">Otvoriť sklad</button></form>
+  <div id="brana-auth" hidden>
+    <button class="bcs-btn" id="brana-google" type="button">Prihlásiť sa cez Google</button>
+    <button class="bcs-btn" id="brana-odhlas" type="button" hidden>Odhlásiť sa</button>
+  </div>
+  <form id="brana-f" class="bcs-form" hidden><label>Kľúč<input id="brana-k" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label><button class="bcs-btn">Otvoriť sklad</button></form>
 </div>
 <div class="wrap" hidden>
 <header>
@@ -193,7 +197,9 @@ p{max-width:70ch}
 </div>
 
 <button type="button" class="bcs-fab" id="bcs-fab" data-bsken="1" hidden>Skenovať</button>
-<script src="data.js?v=20261203z"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="data.js?v=20261218a"></script>
 <script>
 (function(){
 var P=[],M=[],filter='all',$=function(i){return document.getElementById(i)};
@@ -282,8 +288,16 @@ document.addEventListener('click',function(e){
 document.addEventListener('keydown',function(e){if(e.key==='Escape')$('panel').hidden=true});
 $('q').addEventListener('input',render); $('sec').addEventListener('change',render);
 window.addEventListener('hashchange',route); route();
+function brana(msg,auth,odhl,kluc){
+  document.querySelector('.wrap').hidden=true; $('brana').hidden=false; $('brana-msg').textContent=msg;
+  $('brana-auth').hidden=!auth; $('brana-google').hidden=!!odhl; $('brana-odhlas').hidden=!odhl; $('brana-f').hidden=!kluc;
+}
 function nacitaj(){
-window.SKLAD.loadData().then(function(d){
+window.SKLAD.cakajNaPrihlasenie().then(function(u){
+  if(!u){ brana('Sklad je len pre majiteľa. Prihlás sa svojím Google účtom.',true,false,false); throw {code:'ticho'}; }
+  if(!window.SKLAD.maPristup(u)){ brana('Účet '+u.email+' nemá do skladu prístup. Odhlás sa a prihlás sa účtom majiteľa.',true,true,false); throw {code:'ticho'}; }
+  return window.SKLAD.loadData();
+}).then(function(d){
   P=d.produkty;M=d.pohyby; if(d.asof)$('asof').textContent='Stav k '+d.asof;
   $('brana').hidden=true; document.querySelector('.wrap').hidden=false;
   var secs=[];P.forEach(function(p){if(secs.indexOf(p.sec)<0)secs.push(p.sec)});
@@ -291,14 +305,16 @@ window.SKLAD.loadData().then(function(d){
   tiles();chips();render();days();
   window.BC={P:P,M:M,open:openDetail,refresh:function(){tiles();chips();render();days()}};document.dispatchEvent(new Event('bc-ready'));
 }).catch(function(e){
-  document.querySelector('.wrap').hidden=true; $('brana').hidden=false;
-  $('brana-msg').textContent=e&&e.code==='kluc'?(e.message==='Kľúč nesedí.'?'Tento kľúč nesedí. Skontroluj ho a zadaj znova.':'Zadaj kľúč, ktorý ti poslal Claude. Stačí raz, telefón si ho zapamätá.'):((e&&e.message)||'Dáta skladu sa nepodarilo načítať.')+' Skús to znova.';
+  if(e&&e.code==='ticho')return;
+  brana(e&&e.code==='kluc'?(e.message==='Kľúč nesedí.'?'Tento kľúč nesedí. Skontroluj ho a zadaj znova.':'Zadaj kľúč, ktorý ti poslal Claude. Stačí raz, telefón si ho zapamätá.'):((e&&e.message)||'Dáta skladu sa nepodarilo načítať.')+' Skús to znova.',false,false,true);
 });
 }
 $('brana-f').addEventListener('submit',function(e){e.preventDefault();var v=$('brana-k').value.trim();if(!v)return;window.SKLAD.ulozKluc(v);$('brana-msg').textContent='Overujem…';nacitaj()});
+$('brana-google').addEventListener('click',function(){$('brana-msg').textContent='Otváram prihlásenie Google…';window.SKLAD.prihlas().then(function(){nacitaj()},function(e){brana('Prihlásenie zlyhalo: '+((e&&e.message)||'skús znova.'),true,false,false)})});
+$('brana-odhlas').addEventListener('click',function(){window.SKLAD.odhlas().then(function(){nacitaj()})});
 nacitaj();
 })();
 </script>
-<script src="sken.js?v=20261203z"></script>
+<script src="sken.js?v=20261218a"></script>
 </body>
 </html>
