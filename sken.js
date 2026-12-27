@@ -41,6 +41,8 @@
 				R = snap.docs.map(function (x) { var o = x.data() || {}; return { exp: String(o.exp || ''), id: x.id, k: String(o.k || ''), typ: String(o.typ || ''), kart: +o.kart || 0, kk: +o.kk || 0, volne: +o.volne || 0, ks: Math.round(+o.ks || 0), t: String(o.t || ''), pozn: String(o.pozn || ''), obj: String(o.obj || ''), storno: !!o.storno }; });
 				R.sort(function (a, b) { return a.t < b.t ? 1 : a.t > b.t ? -1 : 0; });
 				if (!snap.metadata.fromCache) { clearTimeout(t); dbStav = 'ok'; }
+				var posl = ''; snap.docs.forEach(function (x) { var o = x.data() || {}; [o.t, o.eshop_t].forEach(function (v) { v = String(v || ''); if (v > posl) { posl = v; } }); });
+				if (posl && $('asof')) { window.SKLAD_ASOF_ZIVO = 1; $('asof').textContent = 'Stav k ' + cas(posl); }
 				prepocitaj(); stavDb();
 				if (S.view === 'detail' && S.k && !$('panel').hidden) { B.open(S.k); }
 			}, function () { clearTimeout(t); dbStav = 'nie'; stavDb(); });

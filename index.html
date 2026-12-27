@@ -298,7 +298,7 @@ window.SKLAD.cakajNaPrihlasenie().then(function(u){
   if(!window.SKLAD.maPristup(u)){ brana('Účet '+u.email+' nemá do skladu prístup. Odhlás sa a prihlás sa účtom majiteľa.',true,true,false); throw {code:'ticho'}; }
   return window.SKLAD.loadData();
 }).then(function(d){
-  P=d.produkty;M=d.pohyby; if(d.asof)$('asof').textContent='Stav k '+d.asof;
+  P=d.produkty;M=d.pohyby; if(d.asof&&!window.SKLAD_ASOF_ZIVO)$('asof').textContent='Stav k '+d.asof;
   $('brana').hidden=true; document.querySelector('.wrap').hidden=false;
   var secs=[];P.forEach(function(p){if(secs.indexOf(p.sec)<0)secs.push(p.sec)});
   $('sec').innerHTML='<option value="">Všetky sekcie</option>'+secs.map(function(s){return '<option>'+esc(s)+'</option>'}).join('');
@@ -315,6 +315,6 @@ $('brana-odhlas').addEventListener('click',function(){window.SKLAD.odhlas().then
 nacitaj();
 })();
 </script>
-<script src="sken.js?v=20261218a"></script>
+<script src="sken.js?v=20261227a"></script>
 </body>
 </html>
