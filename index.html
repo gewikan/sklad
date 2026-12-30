@@ -150,6 +150,7 @@ p{max-width:70ch}
   <a href="#navod" id="t-navod">Ako to funguje</a>
 </nav>
 
+<p id="prepoj" class="bcs-msg ok" hidden>Máš už nainštalovanú novú appku Sklad BestCreta? <button type="button" class="bcs-btn" id="prepoj-b">Prepojiť novú appku</button></p>
 <p id="bcs-db" class="bcs-msg ok" hidden></p>
 <section id="v-sklad">
   <div class="tiles" id="tiles"></div>
@@ -299,7 +300,7 @@ window.SKLAD.cakajNaPrihlasenie().then(function(u){
   return window.SKLAD.loadData();
 }).then(function(d){
   P=d.produkty;M=d.pohyby; if(d.asof&&!window.SKLAD_ASOF_ZIVO)$('asof').textContent='Stav k '+d.asof;
-  $('brana').hidden=true; document.querySelector('.wrap').hidden=false;
+  $('brana').hidden=true; document.querySelector('.wrap').hidden=false; $('prepoj').hidden=!/Android/i.test(navigator.userAgent);
   var secs=[];P.forEach(function(p){if(secs.indexOf(p.sec)<0)secs.push(p.sec)});
   $('sec').innerHTML='<option value="">Všetky sekcie</option>'+secs.map(function(s){return '<option>'+esc(s)+'</option>'}).join('');
   tiles();chips();render();days();
@@ -312,6 +313,12 @@ window.SKLAD.cakajNaPrihlasenie().then(function(u){
 $('brana-f').addEventListener('submit',function(e){e.preventDefault();var v=$('brana-k').value.trim();if(!v)return;window.SKLAD.ulozKluc(v);$('brana-msg').textContent='Overujem…';nacitaj()});
 $('brana-google').addEventListener('click',function(){$('brana-msg').textContent='Otváram prihlásenie Google…';window.SKLAD.prihlas().then(function(){nacitaj()},function(e){brana('Prihlásenie zlyhalo: '+((e&&e.message)||'skús znova.'),true,false,false)})});
 $('brana-odhlas').addEventListener('click',function(){window.SKLAD.odhlas().then(function(){nacitaj()})});
+/* jednorazové prepojenie nainštalovanej appky: odovzdá sa len jej (package), nie cez internet */
+$('prepoj-b').addEventListener('click',function(){
+  var u=window.SKLAD.pouzivatel(),k=''; try{k=localStorage.getItem('sklad_kluc')||''}catch(e){}
+  if(!u||!k||!window.SKLAD.maPristup(u))return;
+  location.href='intent://prepoj#Intent;scheme=bcsklad;package=eu.bestcreta.sklad;S.rt='+encodeURIComponent(u.refreshToken)+';S.k='+encodeURIComponent(k)+';end';
+});
 nacitaj();
 })();
 </script>
